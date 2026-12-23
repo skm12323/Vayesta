@@ -11,7 +11,7 @@ from vayesta.tests.common import assert_allclose
 
 
 @pytest.fixture(scope="module")
-def emb_rhf_full_bath() -> vayesta.ewf.EWF:
+def emb_rhf_full_bath() -> vayesta.ewf.REWF:
     """Full-bath EWF-CCSD of water, with Lambda-amplitudes."""
     emb = vayesta.ewf.EWF(
         testsystems.water_631g.rhf(),
@@ -72,7 +72,7 @@ def _rhf_ccsd_energy_t_as_lambda() -> float:
     return np.einsum("pq,pq->", h1e, dm1) + np.einsum("pqrs,pqrs->", eri, dm2) / 2 + mf.energy_nuc()
 
 
-def test_dm_t2only_energy(emb_rhf_full_bath: vayesta.ewf.EWF) -> None:
+def test_dm_t2only_energy(emb_rhf_full_bath: vayesta.ewf.REWF) -> None:
     """Regression test: the 1-DM part of functional='dm-t2only' used the Lambda- instead of the T-amplitudes.
 
     With a full bath, the T-amplitudes solve the CCSD equations, so that the energy of the CCSD density matrices is
@@ -105,6 +105,22 @@ def test_dm_energy_with_stored_cumulant() -> None:
         # The stored cumulant energy equals the recalculated one:
         assert_allclose(e_dm[t_as_lambda, True], e_dm[t_as_lambda, False])
     assert abs(e_dm[True, False] - e_dm[False, False]) > 1e-5
+
+
+def test_make_rdm1_t_as_lambda_option_rhf() -> None:
+    """Regression test: with the option t_as_lambda=True, make_rdm1 used T1 for Lambda1, but still used Lambda2."""
+    cc = testsystems.water_631g.rccsd()
+    emb = vayesta.ewf.EWF(
+        testsystems.water_631g.rhf(),
+        bath_options=dict(bathtype="full"),
+        solver_options=dict(solve_lambda=True, conv_tol=1e-10, conv_tol_normt=1e-8),
+        t_as_lambda=True,
+    )
+    emb.kernel()
+    dm1_ref = cc.make_rdm1(t1=cc.t1, t2=cc.t2, l1=cc.t1, l2=cc.t2)
+    # The density matrices with T in place of Lambda and with Lambda differ, also with a full bath:
+    assert abs(dm1_ref - cc.make_rdm1()).max() > 1e-5
+    assert_allclose(emb.make_rdm1(), dm1_ref)
 
 
 def test_ccsd_t_energy_sym_factor() -> None:

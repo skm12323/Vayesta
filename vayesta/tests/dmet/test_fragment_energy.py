@@ -31,7 +31,7 @@ def test_fragment_energy_uses_cached_fock(monkeypatch: pytest.MonkeyPatch) -> No
     emb.kernel()
     monkeypatch.undo()
     assert emb.converged
-    # Energy converged in the electron number (max_elec_err=1e-8), as in tests/dmet/test_molecule.py::test_cc:
+    # Reference energy converged in the electron number (max_elec_err=1e-8):
     assert_allclose(emb.e_tot, -3.2591609682)
     # The cached Fock matrix follows the updates of the mean-field during the self-consistency:
     assert_allclose(emb.get_fock(), emb.mf.get_fock())

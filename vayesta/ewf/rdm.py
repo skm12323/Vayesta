@@ -159,7 +159,7 @@ def make_rdm1_ccsd_proj_lambda(emb, ao_basis=False, t_as_lambda=False, with_mf=T
 
 def make_rdm1_ccsd_global_wf(
     emb,
-    t_as_lambda=False,
+    t_as_lambda=None,
     with_t1=True,
     svd_tol=1e-3,
     ovlp_tol=None,
@@ -176,8 +176,9 @@ def make_rdm1_ccsd_global_wf(
 
     Parameters
     ----------
-    t_as_lambda : bool, optional
-        Use T-amplitudes inplace of Lambda-amplitudes for CCSD density matrix. Default: False.
+    t_as_lambda : bool or None, optional
+        Use T-amplitudes inplace of Lambda-amplitudes for CCSD density matrix. If None, the option of the embedding
+        object is used. Default: None.
     with_t1 : bool, optional
         If False, T1 and L1 amplitudes are assumed 0. Default: False.
     svd_tol : float, optional
@@ -201,6 +202,9 @@ def make_rdm1_ccsd_global_wf(
     dm1 : array(n(MO),n(MO))
         One-particle reduced density matrix in MO basis.
     """
+    if t_as_lambda is None:
+        t_as_lambda = emb.opts.t_as_lambda
+
     # === Slow algorithm (O(N^5)?): Form global N^4 T2/L2-amplitudes first
     if slow:
         t1 = emb.get_global_t1()
@@ -320,7 +324,7 @@ def make_rdm1_ccsd_global_wf(
                         continue
                 kept_xy += 1
 
-                l2 = wfy.t2 if (t_as_lambda or fy_parent.solver == "MP2") else wfy.l2
+                l2 = wfy.t2 if (t_as_lambda or fy_parent.opts.t_as_lambda or fy_parent.solver == "MP2") else wfy.l2
                 if l2 is None:
                     raise RuntimeError("No L2-amplitudes found for %s!" % fy)
 
