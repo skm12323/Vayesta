@@ -28,7 +28,7 @@ def test_chempot_electron_number_within_tolerance() -> None:
 
 
 @pytest.fixture
-def emb() -> dmet.DMET:
+def emb() -> dmet.RDMET:
     """DMET object for calling solve_chempot directly; max_elec_err * n(electrons) = 1e-4 for nelec_target=1."""
     pytest.importorskip("cvxpy")
     return dmet.DMET(testsystems.h6_sto6g.rhf(), solver="FCI", max_elec_err=1e-4)
@@ -45,7 +45,7 @@ def _record(electron_err: Callable[[float], float], calls: list[float]) -> Calla
 
 
 @pytest.mark.parametrize("root", [0.10005, 0.09995], ids=["same-sign", "bracket"])
-def test_chempot_within_tolerance_at_bracket_search(emb: dmet.DMET, root: float) -> None:
+def test_chempot_within_tolerance_at_bracket_search(emb: dmet.RDMET, root: float) -> None:
     """The search stops at the first trial chemical potential of the bracket search, if it is within the tolerance.
 
     For root=0.10005 the error at the trial has the same sign as the initial one (no bracket yet); for root=0.09995
@@ -57,7 +57,7 @@ def test_chempot_within_tolerance_at_bracket_search(emb: dmet.DMET, root: float)
     assert calls == [0.0, pytest.approx(0.1)]
 
 
-def test_chempot_root_search_reuses_bracket(emb: dmet.DMET) -> None:
+def test_chempot_root_search_reuses_bracket(emb: dmet.RDMET) -> None:
     """The root search stops within the tolerance, without evaluating a chemical potential twice."""
     calls: list[float] = []
     cpt = emb.solve_chempot(_record(lambda c: c - 0.03, calls), 0.0, nelec_target=1.0)
@@ -67,7 +67,7 @@ def test_chempot_root_search_reuses_bracket(emb: dmet.DMET) -> None:
     assert len(set(calls)) == len(calls)
 
 
-def test_chempot_discontinuous_electron_number(emb: dmet.DMET, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_chempot_discontinuous_electron_number(emb: dmet.RDMET, monkeypatch: pytest.MonkeyPatch) -> None:
     """If the electron number jumps across the target, the search warns and evaluates the final chemical potential."""
     calls: list[float] = []
     warnings: list[str] = []
