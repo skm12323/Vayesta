@@ -422,8 +422,11 @@ class EWF(Embedding):
             e2 = 0.0
             for x in self.get_fragments(contributes=True, sym_parent=None, mpi_rank=mpi.rank):
                 ex = x.results.e_corr_dm2cumulant
-                if ex is None or bool(t_as_lambda) != bool(x.opts.t_as_lambda):
-                    ex = x.make_fragment_dm2cumulant_energy(t_as_lambda=t_as_lambda)
+                # Same choice of amplitudes as in the 1-DM, where the option of the fragment takes precedence over
+                # t_as_lambda=False. The stored energy was calculated according to the option of the fragment:
+                t_as_lambda_x = bool(t_as_lambda or x.opts.t_as_lambda)
+                if ex is None or t_as_lambda_x != bool(x.opts.t_as_lambda):
+                    ex = x.make_fragment_dm2cumulant_energy(t_as_lambda=t_as_lambda_x)
                 e2 += x.symmetry_factor * x.sym_factor * ex
         else:
             raise ValueError("Unknown value for dm2: '%s'" % dm2)

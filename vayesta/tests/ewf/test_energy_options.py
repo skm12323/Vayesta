@@ -107,6 +107,34 @@ def test_dm_energy_with_stored_cumulant() -> None:
     assert abs(e_dm[True, False] - e_dm[False, False]) > 1e-5
 
 
+@pytest.mark.parametrize("option_on", ["embedding", "fragment"])
+@pytest.mark.parametrize("calc_e_dm_corr", [False, True])
+@pytest.mark.parametrize("spinsym", ["rhf", "uhf"])
+def test_dm_energy_same_amplitudes_in_1dm_and_2dm(spinsym: str, calc_e_dm_corr: bool, option_on: str) -> None:
+    """The 1-DM and 2-DM parts of the energy use the same amplitudes in place of Lambda, for each fragment.
+
+    With a full bath, the T-amplitudes solve the CCSD equations, so that the energy is the CCSD energy for any choice
+    of Lambda, as long as it is the same in both parts.
+    """
+    if spinsym == "rhf":
+        mf, cc = testsystems.water_sto3g.rhf(), testsystems.water_sto3g.rccsd()
+    else:
+        mf, cc = testsystems.water_cation_sto3g.uhf(), testsystems.water_cation_sto3g.uccsd()
+    emb = vayesta.ewf.EWF(
+        mf,
+        bath_options=dict(bathtype="full"),
+        solver_options=dict(solve_lambda=True, conv_tol=1e-10, conv_tol_normt=1e-8),
+        calc_e_dm_corr=calc_e_dm_corr,
+        t_as_lambda=(option_on == "embedding"),
+    )
+    with emb.iao_fragmentation() as f:
+        f.add_atomic_fragment(0, t_as_lambda=True)
+        f.add_atomic_fragment([1, 2])
+    emb.kernel()
+    for t_as_lambda in (None, False, True):
+        assert_allclose(emb.get_dm_corr_energy(t_as_lambda=t_as_lambda), cc.e_corr)
+
+
 def test_make_rdm1_t_as_lambda_option_rhf() -> None:
     """Regression test: with the option t_as_lambda=True, make_rdm1 used T1 for Lambda1, but still used Lambda2."""
     cc = testsystems.water_631g.rccsd()
