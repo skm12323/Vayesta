@@ -353,13 +353,15 @@ class EWF(Embedding):
         # TODO: Check MPI
         e_ccsd_t = 0
 
+        # The fragment kernels store the energy (calc_e_ccsd_t_corr=True) for project="w" and the cluster T1:
+        use_stored = project == "w" and set(kwargs) <= {"global_t1"} and not kwargs.get("global_t1", False)
         # Only loop over fragments of own MPI rank
         for x in self.get_fragments(contributes=True, sym_parent=None, mpi_rank=mpi.rank):
-            # if x.results.e_corr_ccsd_t is not None:
-            #     ex = x.results.e_corr_ccsd_t
-            # else:
-            ex = calc_fragment_ccsd_t_energy(x, project=project, **kwargs)
-            e_ccsd_t += x.symmetry_factor * ex
+            if use_stored and x.results.e_corr_ccsd_t is not None:
+                ex = x.results.e_corr_ccsd_t
+            else:
+                ex = calc_fragment_ccsd_t_energy(x, project=project, **kwargs)
+            e_ccsd_t += x.symmetry_factor * x.sym_factor * ex
         return e_ccsd_t / self.ncells
 
     def get_dm_corr_energy(self, dm1="global-wf", dm2="projected-lambda", t_as_lambda=None, with_exxdiv=None):
@@ -420,7 +422,7 @@ class EWF(Embedding):
             e2 = 0.0
             for x in self.get_fragments(contributes=True, sym_parent=None, mpi_rank=mpi.rank):
                 ex = x.results.e_corr_dm2cumulant
-                if ex is None or (t_as_lambda is not None and (t_as_lambda != x.opts.t_as_lambda)):
+                if ex is None or bool(t_as_lambda) != bool(x.opts.t_as_lambda):
                     ex = x.make_fragment_dm2cumulant_energy(t_as_lambda=t_as_lambda)
                 e2 += x.symmetry_factor * x.sym_factor * ex
         else:

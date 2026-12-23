@@ -313,7 +313,10 @@ class Fragment(BaseFragment):
                 "E(S)= %s  E(D)= %s  E(tot)= %s", energy_string(es), energy_string(ed), energy_string(results.e_corr)
             )
         if self.opts.calc_e_dm_corr:
-            results.e_corr_dm2cumulant = self.make_fragment_dm2cumulant_energy(hamil=self.hamil)
+            # Stored with the fragment's t_as_lambda, which get_dm_corr_energy_e2 checks before reusing it:
+            results.e_corr_dm2cumulant = self.make_fragment_dm2cumulant_energy(
+                hamil=self.hamil, t_as_lambda=bool(self.opts.t_as_lambda)
+            )
         if self.base.opts.calc_e_ccsd_t_corr:
             ccsd_wf = wf.as_ccsd()
             results.e_corr_ccsd_t = calc_fragment_ccsd_t_energy(self, t1=ccsd_wf.t1, t2=ccsd_wf.t2)

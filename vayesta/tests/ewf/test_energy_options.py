@@ -1,8 +1,11 @@
+from typing import Any, NoReturn
+
 import numpy as np
 import pyscf.ao2mo
 import pytest
 
 import vayesta.ewf
+import vayesta.ewf.ewf
 from vayesta.tests import testsystems
 from vayesta.tests.common import assert_allclose
 
@@ -19,7 +22,11 @@ def emb_rhf_full_bath() -> vayesta.ewf.EWF:
     return emb
 
 
-def test_fragment_ccsd_t_energy_rhf() -> None:
+def _no_recalculation(*args: Any, **kwargs: Any) -> NoReturn:
+    raise AssertionError("Fragment (T) energy recalculated")
+
+
+def test_fragment_ccsd_t_energy_rhf(monkeypatch: pytest.MonkeyPatch) -> None:
     """Regression test: `calc_e_ccsd_t_corr=True` raised a TypeError in the fragment kernel."""
     emb = vayesta.ewf.EWF(
         testsystems.water_sto3g.rhf(),
@@ -28,10 +35,16 @@ def test_fragment_ccsd_t_energy_rhf() -> None:
         calc_e_ccsd_t_corr=True,
     )
     emb.kernel()
+    e_ref = testsystems.water_sto3g.rccsd().ccsd_t()
     e_t = sum(x.symmetry_factor * x.results.e_corr_ccsd_t for x in emb.get_fragments(sym_parent=None))
     # With a full bath, the fragment contributions add up to the (T) correction of the full system:
-    assert_allclose(e_t, testsystems.water_sto3g.rccsd().ccsd_t())
-    assert_allclose(e_t, emb.get_ccsd_t_corr_energy())
+    assert_allclose(e_t, e_ref)
+    # get_ccsd_t_corr_energy reuses the stored fragment energies:
+    with monkeypatch.context() as m:
+        m.setattr(vayesta.ewf.ewf, "calc_fragment_ccsd_t_energy", _no_recalculation)
+        assert_allclose(emb.get_ccsd_t_corr_energy(), e_ref)
+    # ...and calculates them for other options (with a full bath, the global and the cluster T1 are equal):
+    assert_allclose(emb.get_ccsd_t_corr_energy(global_t1=True), e_ref)
 
 
 def test_fragment_ccsd_t_energy_uhf() -> None:
@@ -60,10 +73,49 @@ def _rhf_ccsd_energy_t_as_lambda() -> float:
 
 
 def test_dm_t2only_energy(emb_rhf_full_bath: vayesta.ewf.EWF) -> None:
-    """Regression test: the 1-DM part of functional='dm-t2only' used the Lambda- instead of the T-amplitudes."""
+    """Regression test: the 1-DM part of functional='dm-t2only' used the Lambda- instead of the T-amplitudes.
+
+    With a full bath, the T-amplitudes solve the CCSD equations, so that the energy of the CCSD density matrices is
+    the CCSD energy for T and for Lambda alike: this test detects a mix of both in the 1-DM and 2-DM parts, which
+    test_dm_energy_with_stored_cumulant complements with a finite bath.
+    """
     emb = emb_rhf_full_bath
     e_ref = _rhf_ccsd_energy_t_as_lambda()
     assert_allclose(emb.e_mf + emb.get_e_corr(functional="dm-t2only"), e_ref)
     assert_allclose(emb.get_dm_energy(t_as_lambda=True), e_ref)
     # Without t_as_lambda, the Lambda-amplitudes are used in both parts:
     assert_allclose(emb.get_dm_energy(), testsystems.water_631g.rccsd().e_tot)
+
+
+def test_dm_energy_with_stored_cumulant() -> None:
+    """Regression test: with calc_e_dm_corr=True, the fragment kernels stored the cumulant energy with Lambda, which
+    was then reused for t_as_lambda=True.
+
+    With a finite bath, the energies with T in place of Lambda and with Lambda differ, unlike with a full bath.
+    """
+    mf = testsystems.water_631g.rhf()
+    opts = dict(bath_options=dict(threshold=1e-4), solver_options=dict(solve_lambda=True))
+    e_dm = {}
+    for t_as_lambda in (False, True):
+        for calc_e_dm_corr in (False, True):
+            emb = vayesta.ewf.EWF(mf, t_as_lambda=t_as_lambda, calc_e_dm_corr=calc_e_dm_corr, **opts)
+            emb.kernel()
+            assert all((x.results.e_corr_dm2cumulant is not None) == calc_e_dm_corr for x in emb.fragments)
+            e_dm[t_as_lambda, calc_e_dm_corr] = emb.get_dm_energy()
+        # The stored cumulant energy equals the recalculated one:
+        assert_allclose(e_dm[t_as_lambda, True], e_dm[t_as_lambda, False])
+    assert abs(e_dm[True, False] - e_dm[False, False]) > 1e-5
+
+
+def test_ccsd_t_energy_sym_factor() -> None:
+    """Regression test: the (T) energy ignored the sym_factor of the fragments."""
+    mf = testsystems.water_sto3g.rhf()
+    emb = vayesta.ewf.EWF(
+        mf, bath_options=dict(bathtype="full"), solver_options=dict(conv_tol=1e-10, conv_tol_normt=1e-8)
+    )
+    with emb.iao_fragmentation() as f:
+        f.add_atomic_fragment(0)
+        # The two hydrogen atoms of water are equivalent:
+        f.add_atomic_fragment(1, sym_factor=2)
+    emb.kernel()
+    assert_allclose(emb.get_ccsd_t_corr_energy(), testsystems.water_sto3g.rccsd().ccsd_t())

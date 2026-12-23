@@ -1,3 +1,5 @@
+from typing import Any, NoReturn
+
 import pytest
 
 from vayesta import dmet
@@ -22,7 +24,7 @@ def test_fragment_energy_uses_cached_fock(monkeypatch: pytest.MonkeyPatch) -> No
         f.add_atomic_fragment([2, 3])
         f.add_atomic_fragment([4, 5])
 
-    def get_fock(*args, **kwargs):
+    def get_fock(*args: Any, **kwargs: Any) -> NoReturn:
         raise AssertionError("mf.get_fock() called during the DMET calculation")
 
     monkeypatch.setattr(emb.mf, "get_fock", get_fock)
