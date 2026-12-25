@@ -9,9 +9,9 @@ from vayesta.tests import testsystems
 class HubbardDMETTests(TestCase):
     PLACES_ENERGY = 6
     CONV_TOL = 1e-8
-    # The reference energies of the tests with max_elec_err=MAX_ELEC_ERR are converged in the electron number; with
-    # the default max_elec_err, the energy depends on the step at which the chemical potential search stops.
-    MAX_ELEC_ERR = 1e-8
+    # The reference energies of the tests with nelec_tol=NELEC_TOL are converged in the electron number; with
+    # the default nelec_tol, the energy depends on the step at which the chemical potential search stops.
+    NELEC_TOL = 1e-8
 
     @classmethod
     def setUpClass(cls):
@@ -85,7 +85,7 @@ class HubbardDMETTests(TestCase):
             solver="FCI",
             charge_consistent=False,
             conv_tol=self.CONV_TOL,
-            max_elec_err=self.MAX_ELEC_ERR,
+            nelec_tol=self.NELEC_TOL,
             maxiter=50,
             solver_options={"conv_tol": 1e-12},
         )
@@ -106,7 +106,7 @@ class HubbardDMETTests(TestCase):
             solver="FCI",
             charge_consistent=False,
             conv_tol=self.CONV_TOL,
-            max_elec_err=self.MAX_ELEC_ERR,
+            nelec_tol=self.NELEC_TOL,
             maxiter=100,
             solver_options={"conv_tol": 1e-12},
         )

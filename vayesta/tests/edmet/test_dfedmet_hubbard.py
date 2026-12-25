@@ -33,7 +33,7 @@ class HubbardDFEDMETTests(TestCase):
             solver="FCI",
             solver_options={"max_boson_occ": 2},
             maxiter=1,
-            max_elec_err=1e-6,
+            nelec_tol=1e-6,
         )
         emb.symmetry.set_translations([7, 1, 1])
         with emb.site_fragmentation() as f:
@@ -45,7 +45,7 @@ class HubbardDFEDMETTests(TestCase):
             solver="FCI",
             solver_options={"max_boson_occ": 2},
             maxiter=1,
-            max_elec_err=1e-6,
+            nelec_tol=1e-6,
         )
         dfedmet.symmetry.set_translations([7, 1, 1])
         with dfedmet.site_fragmentation() as f:

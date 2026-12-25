@@ -14,7 +14,7 @@ from vayesta.dmet.updates import MixUpdate, DIISUpdate
 
 
 class _ChempotFound(Exception):
-    """Raised to stop the root search for the chemical potential, once the electron number is within the tolerance."""
+    """Raised to stop the root search for the chemical potential, once it is converged."""
 
 
 @dataclasses.dataclass
@@ -26,7 +26,10 @@ class Options(Embedding.Options):
     # -- Self-consistency
     maxiter: int = 30
     charge_consistent: bool = True
-    max_elec_err: float = 1e-4
+    # Global chemical potential; it is converged if both tolerances are fulfilled. One of them can be set to None:
+    nelec_tol: float | None = 1e-4  # Tolerance for the error of the electron number, relative to the electron number
+    chempot_tol: float | None = 1e-4  # Tolerance for the chemical potential (in Hartree)
+    max_elec_err: float | None = None  # Deprecated, use nelec_tol
     conv_tol: float = 1e-6
     diis: bool = True
     mixing_param: float = 0.5
@@ -58,6 +61,12 @@ class DMET(Embedding):
             kwargs["maxiter"] = 1
 
         super().__init__(mf, solver=solver, log=log, **kwargs)
+
+        if self.opts.max_elec_err is not None:
+            self.log.warning("max_elec_err is deprecated; use nelec_tol instead.")
+            self.opts.nelec_tol = self.opts.max_elec_err
+        if self.opts.nelec_tol is None and self.opts.chempot_tol is None:
+            raise ValueError("nelec_tol and chempot_tol cannot both be None.")
 
         self.log.info("Parameters of %s:", self.__class__.__name__)
         self.log.info(break_into_lines(str(self.opts), newline="\n    "))
@@ -191,6 +200,11 @@ class DMET(Embedding):
     ) -> float:
         """Optimize the global chemical potential, such that the high-level electron number matches the target.
 
+        The chemical potential is converged, if the error of the electron number is within `nelec_tol * nelec_target`
+        and the root is known to be within `chempot_tol`, i.e. bracketed by two chemical potentials which are not
+        further apart. The second condition matters if the electron number barely depends on the chemical potential.
+        A tolerance which is None is not checked.
+
         Parameters
         ----------
         electron_err : callable
@@ -203,81 +217,123 @@ class DMET(Embedding):
         err : float, optional
             Electron number error at the initial chemical potential, if already known.
         maxtry : int, optional
-            Maximum number of doublings of the chemical potential step when searching for a bracket of the root.
+            Maximum number of increases of the chemical potential step when searching for a bracket of the root.
 
         Returns
         -------
         cpt : float
-            Optimized chemical potential.
+            Optimized chemical potential. The fragments hold the results for this chemical potential.
         """
-        tol = self.opts.max_elec_err * nelec_target
-        if err is None:
-            err = electron_err(cpt)
-        if abs(err) <= tol:
+        nelec_tol = None if self.opts.nelec_tol is None else self.opts.nelec_tol * nelec_target
+        chempot_tol = self.opts.chempot_tol
+
+        # Electron number errors of all evaluated chemical potentials; the fragments hold the results of the last one:
+        errs: dict[float, float] = {}
+        last_cpt = cpt
+
+        def evaluate(x: float) -> float:
+            nonlocal last_cpt
+            if x not in errs:
+                last_cpt = x
+                errs[x] = electron_err(x)
+            return errs[x]
+
+        def within_nelec_tol(x: float) -> bool:
+            return nelec_tol is not None and abs(errs[x]) <= nelec_tol
+
+        def finalize(x: float) -> float:
+            if x != last_cpt:
+                electron_err(x)
+            self.log.info("Converged chemical potential: %6.4e", x)
+            return x
+
+        if err is not None:
+            errs[cpt] = err
+        err = evaluate(cpt)
+        # An error at the level of the rounding error does not contain information on the position of the root.
+        if abs(err) <= 1e-12 * nelec_target or (chempot_tol is None and within_nelec_tol(cpt)):
             self.log.info("Previous chemical potential still suitable")
             return cpt
-
-        def try_electron_err(new_cpt: float) -> tuple[float, float | None]:
-            """Returns the chemical potential and the error, or a reduced chemical potential and None on a solver failure."""
-            try:
-                return new_cpt, electron_err(new_cpt)
-            except np.linalg.LinAlgError:
-                if "CCSD" not in str(self.solver).upper():
-                    raise
-                self.log.info("Caught DIIS error in CCSD; trying smaller chemical potential deviation.")
-                # Want to end up with 3/4 of the current step after it is multiplied by two in the next attempt.
-                return cpt + (new_cpt - cpt) * 3 / 8, None
 
         # Need to find chemical potential bracket.
         # Error is positive if excess electrons at high-level, and negative if too few electrons at high-level.
         # Changing chemical potential should introduce a similar change in high-level electron number, so we want
         # our new chemical potential to be shifted in the opposite direction as electron error.
-        new_cpt, new_err = try_electron_err(cpt - np.sign(err) * 0.1)
-        ntry = 0
-        while new_err is None or err * new_err > 0:  # No bracket, if errors have same sign.
-            if new_err is not None and abs(new_err) <= tol:
-                self.log.info("Converged chemical potential: %6.4e", new_cpt)
-                return new_cpt
-            if ntry == maxtry:
-                raise RuntimeError("Could not find chemical potential bracket in %d attempts." % maxtry)
-            new_cpt, new_err = try_electron_err(cpt + (new_cpt - cpt) * 2)
-            ntry += 1
-        # If we've got to here we've found a bracket.
-        if abs(new_err) <= tol:
-            self.log.info("Converged chemical potential: %6.4e", new_cpt)
-            return new_cpt
-        # The xtol of brentq bounds the change of the chemical potential, not the electron number error; stop the
-        # search once the error is within the tolerance instead. The fragments hold the results of the last
-        # evaluated chemical potential, and the errors at the ends of the bracket are known already.
-        known_errs = {cpt: err, new_cpt: new_err}
-        last_cpt = new_cpt
-
-        def electron_err_search(trial_cpt: float) -> float:
-            nonlocal last_cpt
-            if trial_cpt in known_errs:
-                return known_errs[trial_cpt]
-            trial_err = known_errs[trial_cpt] = electron_err(trial_cpt)
-            last_cpt = trial_cpt
-            if abs(trial_err) <= tol:
-                raise _ChempotFound
-            return trial_err
-
-        lo, hi = sorted([cpt, new_cpt])
-        try:
-            cpt = scipy.optimize.brentq(electron_err_search, a=lo, b=hi)
-        except _ChempotFound:
-            cpt = last_cpt
+        # If the electron number is converged already, check first if the root is within the tolerance as well.
+        step = chempot_tol / 2 if (chempot_tol is not None and within_nelec_tol(cpt)) else 0.1
+        for _ in range(maxtry + 1):
+            new_cpt = cpt - np.sign(err) * step
+            try:
+                new_err = evaluate(new_cpt)
+            except np.linalg.LinAlgError:
+                if "CCSD" not in str(self.solver).upper():
+                    raise
+                self.log.info("Caught DIIS error in CCSD; trying smaller chemical potential deviation.")
+                step *= 3 / 4
+                continue
+            if err * new_err <= 0:  # Errors of different sign bracket the root.
+                break
+            if chempot_tol is None and within_nelec_tol(new_cpt):
+                return finalize(new_cpt)
+            # Flat electron number, which does not determine the chemical potential: give up after 1 Hartree.
+            if step > 1 and within_nelec_tol(cpt) and within_nelec_tol(new_cpt):
+                self.log.warning(
+                    "Electron number is within the tolerance for chemical potentials from %6.4e to %6.4e; using %6.4e.",
+                    *sorted([cpt, new_cpt]),
+                    cpt,
+                )
+                return finalize(cpt)
+            step = max(2 * step, 0.1)
         else:
-            # Make sure that the fragments hold the results of the final chemical potential:
-            final_err = known_errs[cpt] if cpt == last_cpt else electron_err(cpt)
-            self.log.warning(
-                "Chemical potential converged to %6.4e, but the electron number error %.3e is above the tolerance %.3e.",
-                cpt,
-                final_err,
-                tol,
-            )
-        self.log.info("Converged chemical potential: %6.4e", cpt)
-        return cpt
+            raise RuntimeError("Could not find chemical potential bracket in %d attempts." % maxtry)
+
+        # If we've got to here we've found a bracket.
+        lo, hi = sorted([cpt, new_cpt])
+
+        def get_best() -> float:
+            """End of the bracket with the smaller electron number error."""
+            return min(lo, hi, key=lambda x: abs(errs[x]))
+
+        def converged() -> bool:
+            if chempot_tol is not None and hi - lo > chempot_tol:
+                return False
+            return nelec_tol is None or within_nelec_tol(get_best())
+
+        if converged():
+            # Prefer the initial chemical potential, such that it does not change in a converged self-consistency:
+            return finalize(cpt if within_nelec_tol(cpt) else get_best())
+
+        def search(x: float) -> float:
+            nonlocal lo, hi
+            is_new = x not in errs
+            x_err = evaluate(x)
+            if x_err * errs[lo] > 0:
+                lo = max(lo, x)
+            else:
+                hi = min(hi, x)
+            if is_new and converged():
+                raise _ChempotFound
+            return x_err
+
+        # Converge the chemical potential first, and continue only if the electron number requires it. For the latter,
+        # resolve a slope of up to 1e4 electrons per Hartree; steeper changes are treated as discontinuities.
+        xtols = [chempot_tol] if chempot_tol is not None else []
+        if nelec_tol is not None:
+            xtols.append(max(1e-4 * nelec_tol, 2e-12))
+        for xtol in xtols:
+            try:
+                cpt = scipy.optimize.brentq(search, a=lo, b=hi, xtol=xtol)
+            except _ChempotFound:
+                return finalize(get_best())
+            if nelec_tol is None or within_nelec_tol(cpt):
+                return finalize(cpt)
+        self.log.warning(
+            "Chemical potential converged to %6.4e, but the electron number error %.3e is above the tolerance %.3e.",
+            cpt,
+            errs[cpt],
+            nelec_tol,
+        )
+        return finalize(cpt)
 
     def calc_electron_number_defect(self, chempot, nelec_target, parent_fragments, nsym, construct_bath=True):
         self.log.info("Running chemical potential={:8.6e}".format(chempot))

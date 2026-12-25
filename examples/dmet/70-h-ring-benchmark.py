@@ -32,14 +32,14 @@ for d in np.arange(0.5, 3.0001, 0.25):
     fci.kernel()
 
     # Single-shot
-    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", max_elec_err=1e-6, maxiter=1)
+    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", nelec_tol=1e-6, maxiter=1)
     with dmet_oneshot.iao_fragmentation() as f:
         f.add_atomic_fragment([0, 1])
         f.add_atomic_fragment([2, 3])
         f.add_atomic_fragment([4, 5])
     dmet_oneshot.kernel()
     # Full DMET
-    dmet_diis = vayesta.dmet.DMET(mf, solver="FCI", max_elec_err=1e-6, charge_consistent=True, diis=True)
+    dmet_diis = vayesta.dmet.DMET(mf, solver="FCI", nelec_tol=1e-6, charge_consistent=True, diis=True)
     with dmet_diis.iao_fragmentation() as f:
         f.add_atomic_fragment([0, 1])
         f.add_atomic_fragment([2, 3])

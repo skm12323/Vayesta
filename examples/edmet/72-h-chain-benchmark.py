@@ -25,13 +25,13 @@ for d in np.arange(1.0, 3.7, 0.4):
     mycc.kernel()
 
     # Single-shot
-    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", max_elec_err=1e-6, maxiter=1)
+    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", nelec_tol=1e-6, maxiter=1)
     with dmet_oneshot.iao_fragmentation() as f:
         f.add_all_atomic_fragments()
     dmet_oneshot.kernel()
     # Single-shot EDMET
     edmet_oneshot = vayesta.edmet.EDMET(
-        mf, solver="FCI", max_elec_err=1e-6, oneshot=True, solver_options=dict(max_boson_occ=4)
+        mf, solver="FCI", nelec_tol=1e-6, oneshot=True, solver_options=dict(max_boson_occ=4)
     )
     with edmet_oneshot.iao_fragmentation() as f:
         f.add_all_atomic_fragments()

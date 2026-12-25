@@ -57,20 +57,20 @@ for d in np.arange(0.5, 3.0001, 0.25):
     myfci.kernel()
 
     # Single-shot
-    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", max_elec_err=1e-4, maxiter=1)
+    dmet_oneshot = vayesta.dmet.DMET(mf, solver="FCI", nelec_tol=1e-4, maxiter=1)
     with dmet_oneshot.iao_fragmentation() as f:
         for i in range(0, natom, 2):
             f.add_atomic_fragment([i, i + 1])
     dmet_oneshot.kernel()
     # Full DMET
-    dmet_diis = vayesta.dmet.DMET(mf, solver="FCI", charge_consistent=True, diis=True, max_elec_err=1e-4)
+    dmet_diis = vayesta.dmet.DMET(mf, solver="FCI", charge_consistent=True, diis=True, nelec_tol=1e-4)
     with dmet_diis.iao_fragmentation() as f:
         for i in range(0, natom, 2):
             f.add_atomic_fragment([i, i + 1])
     dmet_diis.kernel()
     # Single-shot EDMET
     edmet_oneshot = vayesta.edmet.EDMET(
-        mf, solver="FCI", max_elec_err=1e-4, maxiter=1, solver_options=dict(max_boson_occ=2), oneshot=True
+        mf, solver="FCI", nelec_tol=1e-4, maxiter=1, solver_options=dict(max_boson_occ=2), oneshot=True
     )
     with edmet_oneshot.iao_fragmentation() as f:
         for i in range(0, natom, 2):

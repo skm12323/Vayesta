@@ -13,6 +13,9 @@ from vayesta.tests import testsystems
 class MolecularEDMETTest(TestCase):
     ENERGY_PLACES = 7
     CONV_TOL = 1e-9
+    # The reference energies of the tests with nelec_tol=NELEC_TOL are converged in the electron number; with
+    # the default nelec_tol, the energy depends on the step at which the chemical potential search stops.
+    NELEC_TOL = 1e-8
 
     @classmethod
     def setUpClass(cls):
@@ -33,6 +36,7 @@ class MolecularEDMETTest(TestCase):
             conv_tol=self.CONV_TOL,
             bosonic_interaction="direct",
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             make_dd_moments=False,
         )
         with emb.iao_fragmentation() as f:
@@ -48,6 +52,7 @@ class MolecularEDMETTest(TestCase):
             conv_tol=self.CONV_TOL,
             bosonic_interaction="direct",
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             make_dd_moments=False,
         )
         with uemb.iao_fragmentation() as f:
@@ -56,7 +61,7 @@ class MolecularEDMETTest(TestCase):
             f.add_atomic_fragment([4, 5])
         uemb.kernel()
 
-        known_values = {"e_tot": -3.2687823852000726}
+        known_values = {"e_tot": -3.2687812210}
 
         self._test_energy(emb, known_values)
         self._test_energy(uemb, known_values)
@@ -102,6 +107,7 @@ class MolecularEDMETTest(TestCase):
             conv_tol=self.CONV_TOL,
             bosonic_interaction="direct",
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             make_dd_moments=False,
         )
         with emb.iao_fragmentation() as f:
@@ -110,7 +116,7 @@ class MolecularEDMETTest(TestCase):
             f.add_atomic_fragment([4, 5])
         emb.kernel()
 
-        known_values = {"e_tot": -3.268894063433855}
+        known_values = {"e_tot": -3.2688929056}
 
         self._test_energy(emb, known_values)
 
@@ -121,6 +127,7 @@ class MolecularEDMETTest(TestCase):
             conv_tol=self.CONV_TOL,
             bosonic_interaction="direct",
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             make_dd_moments=False,
         )
         with uemb.iao_fragmentation() as f:

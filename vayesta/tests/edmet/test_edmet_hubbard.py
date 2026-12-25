@@ -9,6 +9,9 @@ from vayesta.tests import testsystems
 
 class EDMET_Hubbard_Tests(TestCase):
     PLACES_ENERGY = 6
+    # The reference energies of the tests with nelec_tol=NELEC_TOL are converged in the electron number; with
+    # the default nelec_tol, the energy depends on the step at which the chemical potential search stops.
+    NELEC_TOL = 1e-8
 
     @classmethod
     def setUpClass(cls):
@@ -103,6 +106,7 @@ class EDMET_Hubbard_Tests(TestCase):
             solver_options={"max_boson_occ": 2},
             bosonic_interaction="direct",
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             make_dd_moments=False,
         )
         emb.symmetry.set_translations([6, 6, 1])
@@ -110,7 +114,7 @@ class EDMET_Hubbard_Tests(TestCase):
             f.add_atomic_fragment([0])
         emb.kernel()
 
-        known_values = {"e_tot": -49.255623407653644}
+        known_values = {"e_tot": -49.2558415001}
 
         self._test_energy(emb, known_values)
 

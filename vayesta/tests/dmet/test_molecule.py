@@ -13,9 +13,9 @@ FCI_SOLVER_OPTS = dict(davidson_only=False, init_guess="mf")
 class MoleculeTest(TestCase):
     PLACES_ENERGY = 7
     CONV_TOL = 1e-9
-    # The reference energies of the tests with max_elec_err=MAX_ELEC_ERR are converged in the electron number; with
-    # the default max_elec_err, the energy depends on the step at which the chemical potential search stops.
-    MAX_ELEC_ERR = 1e-8
+    # The reference energies of the tests with nelec_tol=NELEC_TOL are converged in the electron number; with
+    # the default nelec_tol, the energy depends on the step at which the chemical potential search stops.
+    NELEC_TOL = 1e-8
 
     @classmethod
     def setUpClass(cls):
@@ -46,7 +46,7 @@ class MoleculeTest(TestCase):
             charge_consistent=True,
             bath_options=dict(bathtype="dmet"),
             conv_tol=self.CONV_TOL,
-            max_elec_err=self.MAX_ELEC_ERR,
+            nelec_tol=self.NELEC_TOL,
             solver_options=FCI_SOLVER_OPTS,
         )
         with emb.iao_fragmentation() as f:
@@ -68,7 +68,7 @@ class MoleculeTest(TestCase):
             charge_consistent=False,
             bath_options=dict(bathtype="dmet"),
             conv_tol=self.CONV_TOL,
-            max_elec_err=self.MAX_ELEC_ERR,
+            nelec_tol=self.NELEC_TOL,
             solver_options=FCI_SOLVER_OPTS,
         )
         with emb.iao_fragmentation() as f:
@@ -90,7 +90,7 @@ class MoleculeTest(TestCase):
             charge_consistent=False,
             bath_options=dict(bathtype="dmet"),
             conv_tol=self.CONV_TOL,
-            max_elec_err=self.MAX_ELEC_ERR,
+            nelec_tol=self.NELEC_TOL,
         )
         with emb.iao_fragmentation() as f:
             f.add_atomic_fragment([0, 1])
@@ -111,6 +111,7 @@ class MoleculeTest(TestCase):
             bath_options=dict(bathtype="dmet"),
             conv_tol=self.CONV_TOL,
             oneshot=True,
+            nelec_tol=self.NELEC_TOL,
             screening="mrpa",
             solver_options=FCI_SOLVER_OPTS,
         )
@@ -120,7 +121,7 @@ class MoleculeTest(TestCase):
             f.add_atomic_fragment([4, 5])
         emb.kernel()
 
-        known_values = {"e_tot": -3.2536357694705185}
+        known_values = {"e_tot": -3.2536316801}
 
         self._test_energy(emb, known_values)
 
@@ -134,8 +135,8 @@ class MoleculeTest(TestCase):
                 charge_consistent=False,
                 bath_options=dict(bathtype="dmet"),
                 oneshot=True,
-                # The chemical potential is only converged to within max_elec_err * nelectron:
-                max_elec_err=1e-7,
+                # The chemical potential is only converged to within nelec_tol * nelectron:
+                nelec_tol=1e-7,
             )
             with emb.iao_fragmentation() as f:
                 f.add_all_atomic_fragments()
