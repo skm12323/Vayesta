@@ -1,5 +1,6 @@
 # --- Standard
 import dataclasses
+from typing import Literal
 
 # --- External
 import numpy as np
@@ -349,18 +350,36 @@ class EWF(Embedding):
         return e_corr / self.ncells
 
     @mpi.with_allreduce()
-    def get_ccsd_t_corr_energy(self, project="w", **kwargs):
+    def get_ccsd_t_corr_energy(self, project: Literal["w", "z", "r"] = "w", global_t1: bool = False) -> float:
+        """Get the (T) correlation energy from the CCSD amplitudes of the fragments.
+
+        Parameters
+        ----------
+        project : {"w", "z", "r"}, optional
+            Triples intermediate, whose occupied indices are projected onto the fragment space:
+            "w" is available for RHF and UHF, "z" (the intermediate which "w" is contracted with) only for RHF, and
+            "r" (its equivalent) only for UHF. The projector is symmetric, so that all options give the same energy.
+            Default: "w".
+        global_t1 : bool, optional
+            Use the global T1-amplitudes, projected onto the cluster space, instead of the T1-amplitudes of each
+            cluster. Default: False.
+
+        Returns
+        -------
+        e_ccsd_t : float
+            (T) correlation energy per unit cell.
+        """
         # TODO: Check MPI
         e_ccsd_t = 0
 
-        # The fragment kernels store the energy (calc_e_ccsd_t_corr=True) for project="w" and the cluster T1:
-        use_stored = project == "w" and set(kwargs) <= {"global_t1"} and not kwargs.get("global_t1", False)
+        # The fragment kernels store the (T) energy for these options, if calc_e_ccsd_t_corr=True:
+        use_stored = project == "w" and not global_t1
         # Only loop over fragments of own MPI rank
         for x in self.get_fragments(contributes=True, sym_parent=None, mpi_rank=mpi.rank):
             if use_stored and x.results.e_corr_ccsd_t is not None:
                 ex = x.results.e_corr_ccsd_t
             else:
-                ex = calc_fragment_ccsd_t_energy(x, project=project, **kwargs)
+                ex = calc_fragment_ccsd_t_energy(x, project=project, global_t1=global_t1)
             e_ccsd_t += x.symmetry_factor * x.sym_factor * ex
         return e_ccsd_t / self.ncells
 

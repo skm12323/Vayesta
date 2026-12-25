@@ -159,7 +159,7 @@ def make_rdm1_ccsd_proj_lambda(emb, ao_basis=False, t_as_lambda=False, with_mf=T
 
 def make_rdm1_ccsd_global_wf(
     emb,
-    t_as_lambda=None,
+    t_as_lambda: bool | None = None,
     with_t1=True,
     svd_tol=1e-3,
     ovlp_tol=None,
@@ -176,9 +176,9 @@ def make_rdm1_ccsd_global_wf(
 
     Parameters
     ----------
-    t_as_lambda : bool or None, optional
-        Use T-amplitudes inplace of Lambda-amplitudes for CCSD density matrix. If None, the option of the embedding
-        object is used. Default: None.
+    t_as_lambda : bool, optional
+        Use T-amplitudes in place of Lambda-amplitudes for the CCSD density matrix. If None, the option of the
+        embedding object is used. Default: None.
     with_t1 : bool, optional
         If False, T1 and L1 amplitudes are assumed 0. Default: False.
     svd_tol : float, optional

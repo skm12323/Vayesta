@@ -56,8 +56,9 @@ def test_fragment_ccsd_t_energy_uhf() -> None:
         calc_e_ccsd_t_corr=True,
     )
     emb.kernel()
+    e_ref = testsystems.water_cation_sto3g.uccsd().ccsd_t()
     e_t = sum(x.symmetry_factor * x.results.e_corr_ccsd_t for x in emb.get_fragments(sym_parent=None))
-    assert_allclose(e_t, testsystems.water_cation_sto3g.uccsd().ccsd_t())
+    assert_allclose(e_t, e_ref)
 
 
 def _rhf_ccsd_energy_t_as_lambda() -> float:
@@ -84,7 +85,8 @@ def test_dm_t2only_energy(emb_rhf_full_bath: vayesta.ewf.REWF) -> None:
     assert_allclose(emb.e_mf + emb.get_e_corr(functional="dm-t2only"), e_ref)
     assert_allclose(emb.get_dm_energy(t_as_lambda=True), e_ref)
     # Without t_as_lambda, the Lambda-amplitudes are used in both parts:
-    assert_allclose(emb.get_dm_energy(), testsystems.water_631g.rccsd().e_tot)
+    e_ref = testsystems.water_631g.rccsd().e_tot
+    assert_allclose(emb.get_dm_energy(), e_ref)
 
 
 def test_dm_energy_with_stored_cumulant() -> None:
@@ -131,8 +133,9 @@ def test_dm_energy_same_amplitudes_in_1dm_and_2dm(spinsym: str, calc_e_dm_corr: 
         f.add_atomic_fragment(0, t_as_lambda=True)
         f.add_atomic_fragment([1, 2])
     emb.kernel()
+    e_ref = cc.e_corr
     for t_as_lambda in (None, False, True):
-        assert_allclose(emb.get_dm_corr_energy(t_as_lambda=t_as_lambda), cc.e_corr)
+        assert_allclose(emb.get_dm_corr_energy(t_as_lambda=t_as_lambda), e_ref)
 
 
 def test_make_rdm1_t_as_lambda_option_rhf() -> None:
@@ -162,4 +165,5 @@ def test_ccsd_t_energy_sym_factor() -> None:
         # The two hydrogen atoms of water are equivalent:
         f.add_atomic_fragment(1, sym_factor=2)
     emb.kernel()
-    assert_allclose(emb.get_ccsd_t_corr_energy(), testsystems.water_sto3g.rccsd().ccsd_t())
+    e_ref = testsystems.water_sto3g.rccsd().ccsd_t()
+    assert_allclose(emb.get_ccsd_t_corr_energy(), e_ref)
